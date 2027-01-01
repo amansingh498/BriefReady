@@ -25,7 +25,12 @@ import {
   SlotId,
 } from "@/lib/types";
 import { redactPII } from "@/lib/redact";
-import { buildItemsRulesOnly, ensureCoreSlotsChecklist } from "@/lib/rules";
+import {
+  buildItemsRulesOnly,
+  ensureCoreSlotsChecklist,
+  evaluateQuoteStatus,
+} from "@/lib/rules";
+import { applyContradictionChecks, detectContradictions } from "@/lib/contradictions";
 import { isDuplicateMessageText, mergeReplyIntoSession } from "@/lib/merge";
 import { formatBriefAsText, generateBriefSections } from "@/lib/brief";
 import {
@@ -177,9 +182,17 @@ export function BriefReadyApp() {
     [messages, submittedText]
   );
 
+  const contradictions = useMemo(
+    () => (items ? detectContradictions(items, messages) : []),
+    [items, messages]
+  );
+
   const questions = useMemo(
-    () => (items ? generateRankedQuestions(items, combinedSourceText) : []),
-    [items, combinedSourceText]
+    () =>
+      items
+        ? generateRankedQuestions(items, combinedSourceText, contradictions)
+        : [],
+    [items, combinedSourceText, contradictions]
   );
 
   const visibleQuestions = showAllQuestions ? questions : questions.slice(0, 5);
@@ -496,6 +509,39 @@ export function BriefReadyApp() {
     setConfirmTarget(null);
   }
 
+  function reconcileAfterItemChange(
+    candidateItems: BriefItem[],
+    currentMessages: ClientMessage[]
+  ): BriefItem[] {
+    // Clear stale contradiction notes before recomputing active conflicts
+    const cleared = candidateItems.map((item) => {
+      if (!item.note?.startsWith("Conflicting ")) return item;
+      const msgText =
+        currentMessages.find((m) => m.id === item.messageId)?.rawText ??
+        submittedText;
+      if (
+        item.quote &&
+        item.start !== null &&
+        item.end !== null &&
+        item.source !== "manual_typed"
+      ) {
+        if (item.source === "manual_quote") {
+          return { ...item, status: "confirmed" as const, note: undefined };
+        }
+        const evaluated = evaluateQuoteStatus(
+          msgText,
+          item.quote,
+          item.start,
+          item.end
+        );
+        return { ...item, status: evaluated.status, note: evaluated.note };
+      }
+      return { ...item, note: undefined };
+    });
+
+    return applyContradictionChecks(cleared, currentMessages).items;
+  }
+
   function saveEditItem(item: BriefItem) {
     if (!items) return;
     const cleaned = editDraftText.trim();
@@ -526,7 +572,7 @@ export function BriefReadyApp() {
       };
     });
 
-    setItems(ensureCoreSlotsChecklist(updated));
+    setItems(reconcileAfterItemChange(ensureCoreSlotsChecklist(updated), messages));
     setEditingItemId(null);
     announce(
       matchesExistingQuote
@@ -539,8 +585,8 @@ export function BriefReadyApp() {
     if (!items) return;
     setUndoBackup(items);
     const remaining = items.filter((item) => item.id !== itemId);
-    // Keep remaining items directly so deleting a Missing row actually hides it until Undo
-    setItems(remaining);
+    // Keep deleted Missing rows hidden, while clearing any resolved contradiction on survivors
+    setItems(reconcileAfterItemChange(remaining, messages));
     if (activeItemId === itemId) setActiveItemId(null);
     if (editingItemId === itemId) setEditingItemId(null);
     announce("Item deleted. Undo available.");
@@ -605,7 +651,10 @@ export function BriefReadyApp() {
       setNewPointText("");
     }
 
-    const normalized = ensureCoreSlotsChecklist(updated);
+    const normalized = reconcileAfterItemChange(
+      ensureCoreSlotsChecklist(updated),
+      messages
+    );
     setItems(normalized);
     setConfirmTarget(null);
     announce(`Confirmed "${selection.quote}" from request.`);
@@ -1203,6 +1252,59 @@ export function BriefReadyApp() {
                     {counts.missing} Missing
                   </button>
                 </section>
+
+                {contradictions.length > 0 ? (
+                  <section
+                    role="status"
+                    aria-label="Detected contradictions"
+                    className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
+                  >
+                    <h2 className="text-base font-semibold">
+                      Possible contradiction{contradictions.length > 1 ? "s" : ""} found
+                    </h2>
+                    <p className="mt-0.5 text-sm">
+                      Conflicting statements are marked Unclear until you delete
+                      one side or confirm with the client.
+                    </p>
+                    <ul className="mt-3 space-y-2">
+                      {contradictions.map((c) => (
+                        <li
+                          key={c.id}
+                          className="rounded-lg border border-amber-200 bg-white p-3 text-sm text-zinc-900"
+                        >
+                          <p className="font-semibold text-amber-900">
+                            {SLOT_META[c.slot].label}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatusFilter("all");
+                                setActiveItemId(c.itemIds[0]);
+                              }}
+                              className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-left text-sm font-medium text-amber-950 hover:bg-amber-100"
+                            >
+                              {c.messageLabels[0]}: &ldquo;{c.quotes[0]}&rdquo;
+                            </button>
+                            <span className="text-xs font-semibold text-zinc-500">
+                              vs
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatusFilter("all");
+                                setActiveItemId(c.itemIds[1]);
+                              }}
+                              className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-left text-sm font-medium text-amber-950 hover:bg-amber-100"
+                            >
+                              {c.messageLabels[1]}: &ldquo;{c.quotes[1]}&rdquo;
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
 
                 {undoBackup ? (
                   <div

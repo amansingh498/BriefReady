@@ -5,6 +5,7 @@ import {
   ReplyUndoSnapshot,
 } from "./types";
 import { ensureCoreSlotsChecklist } from "./rules";
+import { applyContradictionChecks } from "./contradictions";
 
 function normalizeCompare(text: string): string {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -157,13 +158,60 @@ export function mergeReplyIntoSession(
     });
   }
 
-  const finalItems = ensureCoreSlotsChecklist(workingItems);
+  const nextMessages = [...existingMessages, replyMessage];
+  const { items: finalItems, contradictions } = applyContradictionChecks(
+    ensureCoreSlotsChecklist(workingItems),
+    nextMessages
+  );
+
+  // Reflect contradiction downgrades in newChanges
+  const conflictedIds = new Set(contradictions.flatMap((c) => c.itemIds));
+  const finalById = new Map(finalItems.map((i) => [i.id, i]));
+  const updatedNewChanges = newChanges.map((chg) => {
+    const matchedItem = findings.find(
+      (f) => f.slot === chg.slot && f.text === chg.newText
+    );
+    if (matchedItem && conflictedIds.has(matchedItem.id)) {
+      const updated = finalById.get(matchedItem.id);
+      if (updated) {
+        return {
+          ...chg,
+          action: "flagged_unclear" as const,
+          newStatus: "unclear" as const,
+        };
+      }
+    }
+    return chg;
+  });
+
+  // If an existing item became Unclear due to conflicting with the reply, log it too
+  for (const conflict of contradictions) {
+    for (const id of conflict.itemIds) {
+      const prev = existingItems.find((i) => i.id === id);
+      const curr = finalById.get(id);
+      if (prev && prev.status === "confirmed" && curr?.status === "unclear") {
+        updatedNewChanges.push({
+          id: `chg-${replyMessage.id}-conflict-${id}`,
+          messageId: replyMessage.id,
+          messageLabel: replyMessage.label,
+          slot: curr.slot,
+          action: "flagged_unclear",
+          previousStatus: "confirmed",
+          newStatus: "unclear",
+          previousText: prev.text,
+          newText: conflict.summary,
+          quote: curr.quote,
+          timestamp: now,
+        });
+      }
+    }
+  }
 
   return {
     items: finalItems,
-    messages: [...existingMessages, replyMessage],
-    changeHistory: [...newChanges, ...existingHistory],
-    newChanges,
+    messages: nextMessages,
+    changeHistory: [...updatedNewChanges, ...existingHistory],
+    newChanges: updatedNewChanges,
     undoSnapshot,
   };
 }

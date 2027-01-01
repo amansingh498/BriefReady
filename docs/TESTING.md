@@ -5,41 +5,44 @@
 ## Evaluation Scope & Disclaimers
 
 - **Drafted labels not yet reviewed by user:** The 30 synthetic requests and expected labels in [`src/eval/synthetic30.json`](../src/eval/synthetic30.json) were drafted by the agent and have **not yet been reviewed by the user**.
-- **Prompt & rule changes:** No deterministic rule (`src/lib/rules.ts`, `src/lib/verifier.ts`) was changed after seeing the 30-case evaluation results. After live Playwright testing observed `"a modern website for our bakery"` bleeding `"modern"` into `goal`, `SYSTEM_INSTRUCTION` in [`src/app/api/analyze/route.ts`](../src/app/api/analyze/route.ts) was updated once in commit `66da1fd` to keep style modifiers out of `goal`; the full 30-case evaluation was then re-run on the live production URL after `66da1fd` with no subsequent prompt or rule changes.
+- **Prompt & rule changes:**
+  - After live Playwright testing observed `"a modern website for our bakery"` bleeding `"modern"` into `goal`, `SYSTEM_INSTRUCTION` in [`src/app/api/analyze/route.ts`](../src/app/api/analyze/route.ts) was updated once in commit `66da1fd` to keep style modifiers out of `goal`.
+  - Per user request after the initial run, commit `45a5674` added general cross-slot satisfaction rules between `content` ownership statements and `responsibilities` (while keeping `"Who writes the text?"` in ranked questions) and updated `missingSlots` in `synthetic30.json` (`case-01`, `case-18`, `case-30`) to match.
+  - No rule or prompt was changed after the final re-run (`task-454`) reported below.
 - **Scope of 100% score:** The 100% metrics below apply **only to this 30-case synthetic set** (using `gemini-3.5-flash-lite`).
 
 ## Summary Targets vs. Observed Results
 
 | Target | Observed Result | Status |
 | :--- | :--- | :--- |
-| Every AI-confirmed point has a verified quote | **91 / 91 (100.0%)** verified across live 30-case eval + 21 unit tests | Met |
+| Every AI-confirmed point has a verified quote | **87 / 87 (100.0%)** verified across live 30-case eval + 22 unit tests | Met |
 | At least 85% of stated requirements captured | **113 / 113 (100.0%)** expected items captured across live 30-case eval | Met |
 | No negated or hedged case marked `Confirmed` | **0** false-confirmed unclear items across live 30-case eval + unit tests | Met |
 
 ## Automated Test Suite (`npm run typecheck && npm test`)
 
 - **TypeScript (`tsc --noEmit`)**: Passed with 0 errors.
-- **Vitest (`vitest run`)**: **3 test files, 21 / 21 tests passed**:
-  - [`src/lib/__tests__/engine.test.ts`](../src/lib/__tests__/engine.test.ts) (8 tests): PII same-length redaction, case/whitespace quote matching, partial-word rejection, Hindi word boundaries, hedge/negation sentence rules, vague-word rules-only fallback, optional `constraints`, Golden test items/brief/top-5+6th questions.
+- **Vitest (`vitest run`)**: **3 test files, 22 / 22 tests passed**:
+  - [`src/lib/__tests__/engine.test.ts`](../src/lib/__tests__/engine.test.ts) (9 tests): PII same-length redaction, case/whitespace quote matching, partial-word rejection, Hindi word boundaries, hedge/negation sentence rules, vague-word rules-only fallback, optional `constraints`, general `content` <-> `responsibilities` cross-slot coverage (while preserving `"Who writes the text?"`), Golden test items/brief/top-5+6th questions.
   - [`src/lib/__tests__/reliability.test.ts`](../src/lib/__tests__/reliability.test.ts) (7 tests): Emoji around/inside quotes, Hindi combining vowel boundaries, literal HTML tag handling, empty-requirement messages, unclear constraints reading `"To be confirmed"`, 4,000-char payload stability, corrupted/`QuotaExceeded` `localStorage` handling.
   - [`src/app/api/analyze/__tests__/route.test.ts`](../src/app/api/analyze/__tests__/route.test.ts) (6 tests): Blank/oversized/malformed request rejection (`400`), missing `GEMINI_API_KEY` (`503 NO_API_KEY`), malformed-JSON retry recovery, persistent invalid-output `502`, `<client_request>` injection escaping, IP rate limiting (`429`).
 
 ## Live Production 30-Case Synthetic Evaluation
 
-Run after final code/prompt commit (`66da1fd`) against `https://briefready-phi-pearl.vercel.app` (`node src/eval/score.mjs https://briefready-phi-pearl.vercel.app 4500`, `GEMINI_MODEL=gemini-3.5-flash-lite`):
+Run after final code commit (`45a5674`) against `https://briefready-phi-pearl.vercel.app` (`node src/eval/score.mjs https://briefready-phi-pearl.vercel.app 4500`, `GEMINI_MODEL=gemini-3.5-flash-lite`):
 
 - **Cases tested**: 30 / 30 (golden, clear, vague, hedged, negated `don't`/`no need`/`without`, constraints, no-requirements, PII, emoji, Hindi, HTML tags, prompt injection)
 - **Expected requirements captured**: 113 / 113 (**100.0%**)
 - **Exact status matches (`Confirmed` / `Unclear`)**: 113 / 113 (**100.0%**)
-- **Confirmed items with exact verified source slice**: 91 / 91 (**100.0%**)
+- **Confirmed items with exact verified source slice**: 87 / 87 (**100.0%**)
 - **Negated/hedged items wrongly marked `Confirmed`**: **0**
 - **Failures**: `[]`
 
 ## Live Browser Verification (`1440px` & `375px` Headless Playwright)
 
-Run against `https://briefready-phi-pearl.vercel.app` in headless Chromium (`Playwright`):
+Run against `https://briefready-phi-pearl.vercel.app` in headless Chromium (`Playwright`) after `45a5674`:
 
-- **Interactive checks (11 / 11 passed)**: Blank submit disabled, AI/privacy notice present, live Golden test returned 4 Confirmed (`website for our bakery`, `menu page`, `contact form`, `We'll send the photos.`) + 2 Unclear (`modern`, `ASAP`) + 3 Missing, quote highlight `<mark>` visible on focus, Top 5 questions expandable to 6th question about `"modern"`, `Copy questions` -> `"Copied"`, guided select-to-confirm prompt + Cancel, manual edit labelled `"Added by you, not from client"`, Delete + Undo restore, reload `localStorage` autosave restore, `"Try the example"` `"Saved example"` badge.
+- **Interactive checks (12 / 12 passed)**: Blank submit disabled, AI/privacy notice present, live Golden test returned 4 Confirmed (`website for our bakery`, `menu page`, `contact form`, `We'll send the photos` noting `"Also covers Responsibilities"`) + 2 Unclear (`modern`, `ASAP`) + 2 Missing (`Budget`, `Definition of done` — `Responsibilities` not Missing), quote highlight `<mark>` visible on focus, Top 5 questions include `"who writes the text"` and expand to 6th question about `"modern"`, `Copy questions` -> `"Copied"`, guided select-to-confirm prompt + Cancel, manual edit labelled `"Added by you, not from client"`, Delete + Undo restore, reload `localStorage` autosave restore, `"Try the example"` `"Saved example"` badge.
 - **Viewport checks (`1440x900` start/brief/questions & `375x812` collapsed/expanded)**: `scrollWidth === innerWidth` (`docOverflow: false`), `bodyFontSize: 16`, 0 out-of-bounds controls, 0 clipped text controls, 0 button overlaps, 0 console/page errors.
 
 ## Prior Failure Investigated & Fixed

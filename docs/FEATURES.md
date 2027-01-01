@@ -13,7 +13,7 @@
   - Enclosing-sentence check for hedges (`maybe`, `might`, `not sure`) -> `Unclear`.
   - Enclosing-sentence check for negation (`don't`, `do not`, `no need`, `without`) -> `Unclear` with `"Possible exclusion: confirm"`.
   - Vague terms (`modern`, `simple`, `ASAP`, `quickly`, `soon`, `nice`, `professional`) -> `Unclear`.
-  - Nine required core categories (`goal`, `pages`, `features`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `definition_of_done`) automatically show `Missing` when empty; `constraints` is optional and never marked `Missing`.
+  - Nine required core categories (`goal`, `pages`, `features`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `definition_of_done`) automatically show `Missing` when empty; `constraints` is optional and never marked `Missing`. Confirmed `content` statements expressing ownership (e.g., `"We'll send the photos"`) also satisfy `responsibilities` (and asset-bearing `responsibilities` items satisfy `content`) while still asking follow-up questions for missing copywriting or approvals.
 - **Template-only Brief & ranked Questions**:
   - Brief covers Deliverables, Features, Constraints & budget, Dates, and Responsibilities using verified quotes only; unconfirmed items read `"To be confirmed"`.
   - Client questions ranked by combined impact on scope, deadline, and price (top 5 shown by default with expand toggle).

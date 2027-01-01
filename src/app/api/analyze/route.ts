@@ -60,6 +60,7 @@ OUTPUT RULES:
 4. Also quote items that appear in uncertain or negated statements (for example "blog" in "don't need a blog") so downstream checks can flag them.
 5. If no requirements are present in the text, return { "items": [] }.
 6. If the message states multiple or conflicting dates, counts, or page lists (for example "launch March 10" and "go live April 5", or "3-page site" and "Pages: Home, About, Menu, Contact"), extract EVERY stated quote separately so downstream checks can flag the conflict.
+7. Requests may be in English, Hindi (Devanagari), or Hinglish (Romanized Hindi mixed with English, such as "bakery ke liye accha sa website chahiye, menu page aur contact form, photos hum bhej denge, jaldi chahiye, shayad blog bhi, login nahi chahiye"). Always copy quotes verbatim in the exact script and spelling from <client_request> without translating; keep Hinglish style modifiers ("accha sa", "badhiya sa") in "design" and timing words ("jaldi", "turant") in "deadline", while still quoting the core business/deliverable phrase (e.g. "bakery ke liye" or "website") in "goal".
 
 ALLOWED SLOTS:
 - goal: core deliverable / what is being built and who it is for

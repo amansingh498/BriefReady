@@ -30,7 +30,7 @@ describe("POST /api/analyze", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.GEMINI_API_KEY = "test-key-not-real";
-    process.env.GEMINI_MODEL = "gemini-3.8-flash";
+    process.env.GEMINI_MODEL = "gemini-3.5-flash-lite";
   });
 
   it("rejects blank or over-limit requests with 400", async () => {

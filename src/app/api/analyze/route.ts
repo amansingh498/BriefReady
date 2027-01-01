@@ -64,7 +64,7 @@ ALLOWED SLOTS:
 - goal: core deliverable / what is being built and who it is for
 - pages: specific named pages, screens, or views
 - features: functional features, forms, integrations, or workflows
-- content: copy, photos, videos, branding assets, and who provides them
+- content: copy, photos, videos, branding assets, and who supplies them (include ownership phrasing such as "We'll send the photos" when stated)
 - design: visual look, style words, or design references
 - deadline: launch dates, timelines, or urgency words
 - budget: stated budget, range, or cost cap
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const ai = new GoogleGenAI({ apiKey });
   const text = parsedInput.data.text;
 

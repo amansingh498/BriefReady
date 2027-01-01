@@ -130,7 +130,7 @@ export function OriginalRequestPanel({
           <p className="text-sm text-zinc-600">
             {isConfirmMode
               ? "Select words below to confirm this item"
-              : "Select or hover any item on the right to highlight its quote"}
+              : "Select a point to highlight its quote"}
           </p>
         </div>
 

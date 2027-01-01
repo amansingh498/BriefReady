@@ -1,6 +1,50 @@
-import { ALL_SLOTS, AnalysisSession, BriefItem, MAX_INPUT_CHARS } from "./types";
+import {
+  ALL_SLOTS,
+  AnalysisSession,
+  BriefItem,
+  ClientMessage,
+  MAX_INPUT_CHARS,
+  MergeChangeEntry,
+  ReplyUndoSnapshot,
+} from "./types";
 
 const STORAGE_KEY = "briefready:session:v1";
+
+function isValidMessage(value: unknown): value is ClientMessage {
+  if (!value || typeof value !== "object") return false;
+  const m = value as Record<string, unknown>;
+  return (
+    typeof m.id === "string" &&
+    typeof m.label === "string" &&
+    typeof m.rawText === "string" &&
+    typeof m.maskedText === "string"
+  );
+}
+
+function isValidHistoryEntry(value: unknown): value is MergeChangeEntry {
+  if (!value || typeof value !== "object") return false;
+  const h = value as Record<string, unknown>;
+  return (
+    typeof h.id === "string" &&
+    typeof h.messageId === "string" &&
+    typeof h.messageLabel === "string" &&
+    typeof h.slot === "string" &&
+    (ALL_SLOTS as readonly string[]).includes(h.slot) &&
+    typeof h.newText === "string"
+  );
+}
+
+function isValidUndoSnapshot(value: unknown): value is ReplyUndoSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const s = value as Record<string, unknown>;
+  return (
+    typeof s.messageId === "string" &&
+    typeof s.messageLabel === "string" &&
+    Array.isArray(s.previousItems) &&
+    Array.isArray(s.previousMessages) &&
+    Array.isArray(s.previousHistory)
+  );
+}
 
 function isValidItem(value: unknown): value is BriefItem {
   if (!value || typeof value !== "object") return false;
@@ -42,6 +86,16 @@ export function loadSavedSession(): AnalysisSession | null {
         ? session.mode
         : "rules-only";
 
+    const messages = Array.isArray(session.messages)
+      ? session.messages.filter(isValidMessage)
+      : undefined;
+    const changeHistory = Array.isArray(session.changeHistory)
+      ? session.changeHistory.filter(isValidHistoryEntry)
+      : undefined;
+    const replyUndoStack = Array.isArray(session.replyUndoStack)
+      ? session.replyUndoStack.filter(isValidUndoSnapshot)
+      : undefined;
+
     return {
       rawInput: session.rawInput.slice(0, MAX_INPUT_CHARS),
       maskedInput:
@@ -52,6 +106,13 @@ export function loadSavedSession(): AnalysisSession | null {
       modeNotice:
         typeof session.modeNotice === "string" ? session.modeNotice : undefined,
       items: validItems,
+      messages: messages && messages.length > 0 ? messages : undefined,
+      changeHistory:
+        changeHistory && changeHistory.length > 0 ? changeHistory : undefined,
+      replyUndoStack:
+        replyUndoStack && replyUndoStack.length > 0
+          ? replyUndoStack
+          : undefined,
       updatedAt:
         typeof session.updatedAt === "string"
           ? session.updatedAt

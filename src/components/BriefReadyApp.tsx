@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   Edit2,
+  MessageSquarePlus,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,13 +16,17 @@ import {
   ALL_SLOTS,
   AnalysisMode,
   BriefItem,
+  ClientMessage,
   ItemStatus,
   MAX_INPUT_CHARS,
+  MergeChangeEntry,
+  ReplyUndoSnapshot,
   SLOT_META,
   SlotId,
 } from "@/lib/types";
 import { redactPII } from "@/lib/redact";
 import { buildItemsRulesOnly, ensureCoreSlotsChecklist } from "@/lib/rules";
+import { isDuplicateMessageText, mergeReplyIntoSession } from "@/lib/merge";
 import { formatBriefAsText, generateBriefSections } from "@/lib/brief";
 import {
   formatQuestionsAsText,
@@ -50,12 +55,20 @@ export function BriefReadyApp() {
   const [inputText, setInputText] = useState("");
   const [submittedText, setSubmittedText] = useState("");
   const [items, setItems] = useState<BriefItem[] | null>(null);
+  const [messages, setMessages] = useState<ClientMessage[]>([]);
+  const [changeHistory, setChangeHistory] = useState<MergeChangeEntry[]>([]);
+  const [replyUndoStack, setReplyUndoStack] = useState<ReplyUndoSnapshot[]>([]);
   const [mode, setMode] = useState<AnalysisMode>("ai");
   const [modeNotice, setModeNotice] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [inputError, setInputError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  const [isMergeOpen, setIsMergeOpen] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [isMergingReply, setIsMergingReply] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
@@ -87,6 +100,21 @@ export function BriefReadyApp() {
       setInputText(saved.rawInput);
       setSubmittedText(saved.rawInput);
       setItems(saved.items);
+      setMessages(
+        saved.messages && saved.messages.length > 0
+          ? saved.messages
+          : [
+              {
+                id: "msg-1",
+                label: "Original request",
+                rawText: saved.rawInput,
+                maskedText: saved.maskedInput,
+                createdAt: saved.updatedAt,
+              },
+            ]
+      );
+      setChangeHistory(saved.changeHistory ?? []);
+      setReplyUndoStack(saved.replyUndoStack ?? []);
       setMode(saved.mode);
       setModeNotice(saved.modeNotice ?? null);
     }
@@ -102,11 +130,24 @@ export function BriefReadyApp() {
       mode,
       modeNotice: modeNotice ?? undefined,
       items,
+      messages,
+      changeHistory,
+      replyUndoStack,
       updatedAt: new Date().toISOString(),
     });
-  }, [hasHydrated, items, submittedText, mode, modeNotice]);
+  }, [
+    hasHydrated,
+    items,
+    submittedText,
+    mode,
+    modeNotice,
+    messages,
+    changeHistory,
+    replyUndoStack,
+  ]);
 
   const liveRedaction = useMemo(() => redactPII(inputText), [inputText]);
+  const replyRedaction = useMemo(() => redactPII(replyText), [replyText]);
 
   const counts = useMemo(() => {
     if (!items) return { confirmed: 0, unclear: 0, missing: 0 };
@@ -128,9 +169,17 @@ export function BriefReadyApp() {
     [items]
   );
 
+  const combinedSourceText = useMemo(
+    () =>
+      messages.length > 0
+        ? messages.map((m) => m.rawText).join("\n")
+        : submittedText,
+    [messages, submittedText]
+  );
+
   const questions = useMemo(
-    () => (items ? generateRankedQuestions(items, submittedText) : []),
-    [items, submittedText]
+    () => (items ? generateRankedQuestions(items, combinedSourceText) : []),
+    [items, combinedSourceText]
   );
 
   const visibleQuestions = showAllQuestions ? questions : questions.slice(0, 5);
@@ -178,6 +227,13 @@ export function BriefReadyApp() {
     announce("Checking the client request.");
 
     const { maskedText } = redactPII(rawText);
+    const originalMsg: ClientMessage = {
+      id: "msg-1",
+      label: "Original request",
+      rawText,
+      maskedText,
+      createdAt: new Date().toISOString(),
+    };
 
     try {
       const response = await fetch("/api/analyze", {
@@ -191,11 +247,21 @@ export function BriefReadyApp() {
         | null;
 
       if (!response.ok || !data?.items) {
-        const fallbackItems = buildItemsRulesOnly(rawText);
+        const fallbackItems = buildItemsRulesOnly(rawText).map((item) =>
+          item.status === "missing"
+            ? item
+            : { ...item, messageId: "msg-1", messageLabel: "Original request" }
+        );
         const reason =
           data?.error ??
           "Could not reach the AI service. Switched to rules-only mode.";
         setSubmittedText(rawText);
+        setMessages([originalMsg]);
+        setChangeHistory([]);
+        setReplyUndoStack([]);
+        setIsMergeOpen(false);
+        setReplyText("");
+        setReplyError(null);
         setItems(fallbackItems);
         setMode("rules-only");
         setModeNotice(reason);
@@ -204,19 +270,40 @@ export function BriefReadyApp() {
         return;
       }
 
+      const taggedItems = data.items.map((item) =>
+        item.status === "missing"
+          ? item
+          : { ...item, messageId: "msg-1", messageLabel: "Original request" }
+      );
       setSubmittedText(rawText);
-      setItems(data.items);
+      setMessages([originalMsg]);
+      setChangeHistory([]);
+      setReplyUndoStack([]);
+      setIsMergeOpen(false);
+      setReplyText("");
+      setReplyError(null);
+      setItems(taggedItems);
       setMode("ai");
       setModeNotice(null);
       setApiError(null);
       announce(
-        `Check complete: ${data.items.filter((i) => i.status === "confirmed").length} confirmed, ${data.items.filter((i) => i.status === "unclear").length} unclear.`
+        `Check complete: ${taggedItems.filter((i) => i.status === "confirmed").length} confirmed, ${taggedItems.filter((i) => i.status === "unclear").length} unclear.`
       );
     } catch {
-      const fallbackItems = buildItemsRulesOnly(rawText);
+      const fallbackItems = buildItemsRulesOnly(rawText).map((item) =>
+        item.status === "missing"
+          ? item
+          : { ...item, messageId: "msg-1", messageLabel: "Original request" }
+      );
       const reason =
         "Network or server connection failed. Switched to rules-only mode — vague words are flagged and nothing is auto-confirmed.";
       setSubmittedText(rawText);
+      setMessages([originalMsg]);
+      setChangeHistory([]);
+      setReplyUndoStack([]);
+      setIsMergeOpen(false);
+      setReplyText("");
+      setReplyError(null);
       setItems(fallbackItems);
       setMode("rules-only");
       setModeNotice(reason);
@@ -227,6 +314,119 @@ export function BriefReadyApp() {
     }
   }
 
+  async function handleMergeReply() {
+    if (!items || isMergingReply) return;
+    const trimmed = replyText.trim();
+    if (!trimmed) {
+      setReplyError("Paste the client's reply first before merging.");
+      return;
+    }
+    if (replyText.length > MAX_INPUT_CHARS) {
+      setReplyError(
+        `Reply must be ${MAX_INPUT_CHARS.toLocaleString()} characters or less.`
+      );
+      return;
+    }
+    if (isDuplicateMessageText(messages, replyText)) {
+      setReplyError(
+        "This reply matches a message already added. Paste a new reply instead."
+      );
+      return;
+    }
+
+    setReplyError(null);
+    setIsMergingReply(true);
+    announce("Checking client reply and merging updates.");
+
+    const { maskedText } = redactPII(replyText);
+    const replyNumber = messages.length;
+    const replyMessage: ClientMessage = {
+      id: `msg-${replyNumber + 1}-${Date.now().toString(36)}`,
+      label: `Reply ${replyNumber}`,
+      rawText: replyText,
+      maskedText,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: maskedText }),
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | { items?: BriefItem[]; error?: string }
+        | null;
+
+      let replyExtracted: BriefItem[];
+      if (!response.ok || !data?.items) {
+        replyExtracted = buildItemsRulesOnly(replyText);
+        setMode("rules-only");
+        setApiError(
+          data?.error ??
+            "Could not reach AI for the reply. Merged using rules-only mode — select words in the reply to confirm manually."
+        );
+      } else {
+        replyExtracted = data.items;
+      }
+
+      const merged = mergeReplyIntoSession({
+        existingItems: items,
+        existingMessages: messages,
+        existingHistory: changeHistory,
+        replyItems: replyExtracted,
+        replyMessage,
+      });
+
+      setItems(merged.items);
+      setMessages(merged.messages);
+      setChangeHistory(merged.changeHistory);
+      setReplyUndoStack((prev) => [merged.undoSnapshot, ...prev]);
+      setReplyText("");
+      setIsMergeOpen(false);
+      setStatusFilter("all");
+      announce(
+        merged.newChanges.length > 0
+          ? `Merged ${replyMessage.label} with ${merged.newChanges.length} update${merged.newChanges.length > 1 ? "s" : ""}.`
+          : `Added ${replyMessage.label}. No new items were automatically matched; select words to confirm by hand.`
+      );
+    } catch {
+      const fallbackReplyItems = buildItemsRulesOnly(replyText);
+      const merged = mergeReplyIntoSession({
+        existingItems: items,
+        existingMessages: messages,
+        existingHistory: changeHistory,
+        replyItems: fallbackReplyItems,
+        replyMessage,
+      });
+      setItems(merged.items);
+      setMessages(merged.messages);
+      setChangeHistory(merged.changeHistory);
+      setReplyUndoStack((prev) => [merged.undoSnapshot, ...prev]);
+      setMode("rules-only");
+      setApiError(
+        "Network failed while checking the reply. Added reply in rules-only mode — select words to confirm by hand."
+      );
+      setReplyText("");
+      setIsMergeOpen(false);
+      announce("Added reply in rules-only mode.");
+    } finally {
+      setIsMergingReply(false);
+    }
+  }
+
+  function handleUndoLastReply() {
+    if (replyUndoStack.length === 0) return;
+    const [latest, ...rest] = replyUndoStack;
+    setItems(latest.previousItems);
+    setMessages(latest.previousMessages);
+    setChangeHistory(latest.previousHistory);
+    setReplyUndoStack(rest);
+    setActiveItemId(null);
+    announce(`Undid ${latest.messageLabel} merge.`);
+  }
+
   function handleTryExample() {
     if (isLoading) return;
     setInputError(null);
@@ -234,7 +434,25 @@ export function BriefReadyApp() {
     setIsEditingSource(false);
     setInputText(GOLDEN_EXAMPLE_TEXT);
     setSubmittedText(GOLDEN_EXAMPLE_TEXT);
-    const exampleItems = getSavedExampleItems();
+    const exampleItems = getSavedExampleItems().map((item) =>
+      item.status === "missing"
+        ? item
+        : { ...item, messageId: "msg-1", messageLabel: "Original request" }
+    );
+    setMessages([
+      {
+        id: "msg-1",
+        label: "Original request",
+        rawText: GOLDEN_EXAMPLE_TEXT,
+        maskedText: GOLDEN_EXAMPLE_TEXT,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setChangeHistory([]);
+    setReplyUndoStack([]);
+    setIsMergeOpen(false);
+    setReplyText("");
+    setReplyError(null);
     setItems(exampleItems);
     setMode("saved-example");
     setModeNotice("Saved example — edit items below or paste your own request.");
@@ -253,6 +471,12 @@ export function BriefReadyApp() {
     setInputText("");
     setSubmittedText("");
     setItems(null);
+    setMessages([]);
+    setChangeHistory([]);
+    setReplyUndoStack([]);
+    setIsMergeOpen(false);
+    setReplyText("");
+    setReplyError(null);
     setMode("ai");
     setModeNotice(null);
     setApiError(null);
@@ -333,6 +557,8 @@ export function BriefReadyApp() {
     quote: string;
     start: number;
     end: number;
+    messageId: string;
+    messageLabel: string;
   }) {
     if (!items || !confirmTarget) return;
 
@@ -348,6 +574,8 @@ export function BriefReadyApp() {
               start: selection.start,
               end: selection.end,
               source: "manual_quote" as const,
+              messageId: selection.messageId,
+              messageLabel: selection.messageLabel,
               note: undefined,
             }
           : item
@@ -363,6 +591,8 @@ export function BriefReadyApp() {
         start: selection.start,
         end: selection.end,
         source: "manual_quote",
+        messageId: selection.messageId,
+        messageLabel: selection.messageLabel,
       };
       // Remove empty Missing placeholder for that slot once confirmed
       updated = [
@@ -658,7 +888,18 @@ export function BriefReadyApp() {
               ) : null}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMergeOpen((prev) => !prev);
+                  setReplyError(null);
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100"
+              >
+                <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+                <span>Merge reply</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowNewConfirm(true)}
@@ -668,6 +909,144 @@ export function BriefReadyApp() {
               </button>
             </div>
           </div>
+
+          {isMergeOpen ? (
+            <section
+              aria-label="Merge client reply"
+              className="rounded-xl border border-blue-200 bg-white p-4 sm:p-5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="client-reply-input"
+                  className="text-base font-semibold text-zinc-900"
+                >
+                  Paste client reply
+                </label>
+                <span className="text-sm text-zinc-600">
+                  {replyText.length.toLocaleString()} /{" "}
+                  {MAX_INPUT_CHARS.toLocaleString()}
+                </span>
+              </div>
+              <p className="mt-0.5 text-sm text-zinc-600">
+                Verified quotes from the reply update Missing or Unclear items
+                and keep a reversible history.
+              </p>
+
+              <textarea
+                id="client-reply-input"
+                value={replyText}
+                maxLength={MAX_INPUT_CHARS}
+                rows={4}
+                disabled={isMergingReply}
+                onChange={(e) => {
+                  setReplyText(e.target.value.slice(0, MAX_INPUT_CHARS));
+                  if (replyError) setReplyError(null);
+                }}
+                placeholder="Paste the client's follow-up message here..."
+                className="mt-3 w-full rounded-lg border border-zinc-300 bg-white p-3.5 text-base leading-relaxed text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600"
+              />
+
+              {replyRedaction.emailCount > 0 ||
+              replyRedaction.phoneCount > 0 ? (
+                <p className="mt-2 text-sm text-zinc-700">
+                  Browser privacy check:{" "}
+                  {[
+                    replyRedaction.emailCount > 0
+                      ? `${replyRedaction.emailCount} email${replyRedaction.emailCount > 1 ? "s" : ""}`
+                      : null,
+                    replyRedaction.phoneCount > 0
+                      ? `${replyRedaction.phoneCount} phone number${replyRedaction.phoneCount > 1 ? "s" : ""}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" and ")}{" "}
+                  will be masked before sending.
+                </p>
+              ) : null}
+
+              {replyError ? (
+                <p
+                  role="alert"
+                  className="mt-2 flex items-center gap-1.5 text-sm font-medium text-red-700"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{replyError}</span>
+                </p>
+              ) : null}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isMergingReply || replyText.trim().length === 0}
+                  onClick={handleMergeReply}
+                  className="min-h-[40px] rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600"
+                >
+                  {isMergingReply ? "Merging reply..." : "Apply reply"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isMergingReply}
+                  onClick={() => {
+                    setIsMergeOpen(false);
+                    setReplyError(null);
+                  }}
+                  className="min-h-[40px] rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {messages.length > 1 || replyUndoStack.length > 0 ? (
+            <section
+              aria-label="Reply merge change history"
+              className="rounded-xl border border-[#e4e4e0] bg-white p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-900">
+                    Reply change history
+                  </h2>
+                  <p className="text-sm text-zinc-600">
+                    {changeHistory.length > 0
+                      ? `${changeHistory.length} change${changeHistory.length > 1 ? "s" : ""} merged from client replies`
+                      : "Reply added; no automatic status changes yet."}
+                  </p>
+                </div>
+                {replyUndoStack.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleUndoLastReply}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-800 hover:bg-blue-100"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <span>Undo {replyUndoStack[0].messageLabel}</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {changeHistory.length > 0 ? (
+                <ul className="mt-3 space-y-1.5 text-sm text-zinc-800">
+                  {changeHistory.map((chg) => (
+                    <li
+                      key={chg.id}
+                      className="rounded-lg border border-zinc-200 bg-[#fafaf9] px-3 py-2"
+                    >
+                      <span className="font-semibold text-zinc-900">
+                        {SLOT_META[chg.slot].label}
+                      </span>{" "}
+                      ({chg.messageLabel}):{" "}
+                      <span>
+                        {chg.previousStatus ?? "new"} &rarr; {chg.newStatus}
+                      </span>{" "}
+                      &mdash; &ldquo;{chg.newText}&rdquo;
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
 
           {showNewConfirm ? (
             <div
@@ -743,7 +1122,19 @@ export function BriefReadyApp() {
               {/* Left sticky original request */}
               <div className="lg:col-span-5 lg:sticky lg:top-6 lg:self-start">
                 <OriginalRequestPanel
-                  text={submittedText}
+                  messages={
+                    messages.length > 0
+                      ? messages
+                      : [
+                          {
+                            id: "msg-1",
+                            label: "Original request",
+                            rawText: submittedText,
+                            maskedText: submittedText,
+                            createdAt: "",
+                          },
+                        ]
+                  }
                   activeItem={activeItem}
                   isConfirmMode={confirmTarget !== null}
                   confirmLabel={confirmTarget?.label}
@@ -1062,7 +1453,14 @@ export function BriefReadyApp() {
                                 {item.quote ? (
                                   <p className="text-sm text-zinc-700">
                                     <span className="font-medium text-zinc-900">
-                                      Client quote:
+                                      Client quote
+                                      {messages.length > 1 ||
+                                      (item.messageLabel &&
+                                        item.messageLabel !==
+                                          "Original request")
+                                        ? ` (${item.messageLabel ?? "Original request"})`
+                                        : ""}
+                                      :
                                     </span>{" "}
                                     &ldquo;{item.quote}&rdquo;
                                   </p>

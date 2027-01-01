@@ -2,13 +2,19 @@
 
 > **User feedback note:** User feedback was not collected for this submission.
 
+## Evaluation Scope & Disclaimers
+
+- **Drafted labels not yet reviewed by user:** The 30 synthetic requests and expected labels in [`src/eval/synthetic30.json`](../src/eval/synthetic30.json) were drafted by the agent and have **not yet been reviewed by the user**.
+- **Prompt & rule changes:** No deterministic rule (`src/lib/rules.ts`, `src/lib/verifier.ts`) was changed after seeing the 30-case evaluation results. After live Playwright testing observed `"a modern website for our bakery"` bleeding `"modern"` into `goal`, `SYSTEM_INSTRUCTION` in [`src/app/api/analyze/route.ts`](../src/app/api/analyze/route.ts) was updated once in commit `66da1fd` to keep style modifiers out of `goal`; the full 30-case evaluation was then re-run on the live production URL after `66da1fd` with no subsequent prompt or rule changes.
+- **Scope of 100% score:** The 100% metrics below apply **only to this 30-case synthetic set** (using `gemini-3.5-flash-lite`).
+
 ## Summary Targets vs. Observed Results
 
 | Target | Observed Result | Status |
 | :--- | :--- | :--- |
-| Every AI-confirmed point has a verified quote | **89 / 89 (100.0%)** verified across 30 eval cases + unit tests | Met |
-| At least 85% of stated requirements captured | **113 / 113 (100.0%)** expected items captured across 30 cases | Met |
-| No negated or hedged case marked `Confirmed` | **0** false-confirmed unclear items across 30 cases + unit tests | Met |
+| Every AI-confirmed point has a verified quote | **91 / 91 (100.0%)** verified across live 30-case eval + 21 unit tests | Met |
+| At least 85% of stated requirements captured | **113 / 113 (100.0%)** expected items captured across live 30-case eval | Met |
+| No negated or hedged case marked `Confirmed` | **0** false-confirmed unclear items across live 30-case eval + unit tests | Met |
 
 ## Automated Test Suite (`npm run typecheck && npm test`)
 
@@ -18,22 +24,24 @@
   - [`src/lib/__tests__/reliability.test.ts`](../src/lib/__tests__/reliability.test.ts) (7 tests): Emoji around/inside quotes, Hindi combining vowel boundaries, literal HTML tag handling, empty-requirement messages, unclear constraints reading `"To be confirmed"`, 4,000-char payload stability, corrupted/`QuotaExceeded` `localStorage` handling.
   - [`src/app/api/analyze/__tests__/route.test.ts`](../src/app/api/analyze/__tests__/route.test.ts) (6 tests): Blank/oversized/malformed request rejection (`400`), missing `GEMINI_API_KEY` (`503 NO_API_KEY`), malformed-JSON retry recovery, persistent invalid-output `502`, `<client_request>` injection escaping, IP rate limiting (`429`).
 
-## 30-Case Synthetic Evaluation (`node src/eval/score.mjs`)
+## Live Production 30-Case Synthetic Evaluation
 
-Run against a local production `next start` server using `GEMINI_MODEL=gemini-3.5-flash-lite` on all 30 cases in [`src/eval/synthetic30.json`](../src/eval/synthetic30.json) (golden, clear, vague, hedged, negated `don't`/`no need`/`without`, constraints, no-requirements, PII, emoji, Hindi, HTML tags, prompt injection):
+Run after final code/prompt commit (`66da1fd`) against `https://briefready-phi-pearl.vercel.app` (`node src/eval/score.mjs https://briefready-phi-pearl.vercel.app 4500`, `GEMINI_MODEL=gemini-3.5-flash-lite`):
 
-- **Cases tested**: 30 / 30
+- **Cases tested**: 30 / 30 (golden, clear, vague, hedged, negated `don't`/`no need`/`without`, constraints, no-requirements, PII, emoji, Hindi, HTML tags, prompt injection)
 - **Expected requirements captured**: 113 / 113 (**100.0%**)
 - **Exact status matches (`Confirmed` / `Unclear`)**: 113 / 113 (**100.0%**)
-- **Confirmed items with exact verified source slice**: 89 / 89 (**100.0%**)
+- **Confirmed items with exact verified source slice**: 91 / 91 (**100.0%**)
 - **Negated/hedged items wrongly marked `Confirmed`**: **0**
 - **Failures**: `[]`
 
-## Production Build & Server Smoke Checks
+## Live Browser Verification (`1440px` & `375px` Headless Playwright)
 
-- `npm run build` (`Next.js 16.5.3` Turbopack): Passed cleanly.
-- Local `next start` smoke check without `GEMINI_API_KEY`: `GET /` -> `200`, `POST /api/analyze` -> `503 NO_API_KEY`, blank input -> `400 INVALID_INPUT`.
-- **Live Vercel deployment check (earlier `gemini-3.8-flash` deploy)**:
-  - `GET https://briefready-phi-pearl.vercel.app/` -> `200 OK`.
-  - `POST https://briefready-phi-pearl.vercel.app/api/analyze` -> **Failed (`502 UPSTREAM_FAILED`)** when configured with `gemini-3.8-flash` due to >12s reasoning latency / `503` high demand on `gemini-3.8-flash`. Fixed in code (`5a2b4bc`) to use `gemini-3.5-flash-lite`; Vercel env update & redeploy pending confirmation.
-- **Browser visual & interactive check (`375px` / `1440px`)**: Not yet executed in Chrome because Chrome remote debugging (`chrome://inspect/#remote-debugging`) is currently disabled.
+Run against `https://briefready-phi-pearl.vercel.app` in headless Chromium (`Playwright`):
+
+- **Interactive checks (11 / 11 passed)**: Blank submit disabled, AI/privacy notice present, live Golden test returned 4 Confirmed (`website for our bakery`, `menu page`, `contact form`, `We'll send the photos.`) + 2 Unclear (`modern`, `ASAP`) + 3 Missing, quote highlight `<mark>` visible on focus, Top 5 questions expandable to 6th question about `"modern"`, `Copy questions` -> `"Copied"`, guided select-to-confirm prompt + Cancel, manual edit labelled `"Added by you, not from client"`, Delete + Undo restore, reload `localStorage` autosave restore, `"Try the example"` `"Saved example"` badge.
+- **Viewport checks (`1440x900` start/brief/questions & `375x812` collapsed/expanded)**: `scrollWidth === innerWidth` (`docOverflow: false`), `bodyFontSize: 16`, 0 out-of-bounds controls, 0 clipped text controls, 0 button overlaps, 0 console/page errors.
+
+## Prior Failure Investigated & Fixed
+
+- Initial live Vercel check using `gemini-3.8-flash` failed (`502 UPSTREAM_FAILED`) due to >12s reasoning latency and temporary `503` high-demand responses. Switching `GEMINI_MODEL` to `gemini-3.5-flash-lite` (`5a2b4bc`) and separating style modifiers from `goal` (`66da1fd`) resolved the issue on live Vercel production.

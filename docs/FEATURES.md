@@ -7,7 +7,7 @@
 - **Server-side Gemini extraction route (`/api/analyze`)**:
   - Input validation (`1–4,000` chars) and in-memory per-IP sliding-window rate limiting (`20 req / 60s`).
   - Untrusted client text wrapped in `<client_request>` tags with delimiter escaping and prompt-injection isolation instructions.
-  - Structured JSON output (`{ items: [{ slot, quote }] }`) validated with Zod, 12s timeout, and 1 automatic retry.
+  - Structured JSON output (`{ items: [{ slot, quote }] }`) validated with Zod, 12s timeout, and 1 automatic retry using `GEMINI_MODEL=gemini-3.5-flash-lite`.
 - **Strict verbatim quote verifier**: Matches quotes ignoring case and whitespace length only on Unicode word boundaries (including English, emoji, and Hindi Devanagari), keeping exact `[start, end]` offsets and discarding unverified or hallucinated quotes.
 - **Deterministic status rules**:
   - Enclosing-sentence check for hedges (`maybe`, `might`, `not sure`) -> `Unclear`.
@@ -26,10 +26,11 @@
 - **Autosave & rules-only fallback**:
   - `try/catch`-wrapped `localStorage` autosave and in-page `"New request"` discard confirmation.
   - Automatic rules-only mode when `GEMINI_API_KEY` is missing, offline, or upstream fails (flags vague words, displays checklist, never auto-Confirms, keeps manual confirm and copy working).
+- **Live Vercel deployment & responsive browser verification**: Deployed at `https://briefready-phi-pearl.vercel.app` and verified in headless Playwright at `1440px` and `375px` with 0 horizontal overflow, 0 overlaps, and passing Golden test + 30-case synthetic eval.
 
 ## Partly built
 
-- **Live Vercel production verification with `gemini-3.5-flash-lite` and browser viewport screenshots**: Deployed initially (`https://briefready-phi-pearl.vercel.app`), pending confirmation to update `GEMINI_MODEL` on Vercel from `gemini-3.8-flash` to `gemini-3.5-flash-lite` and run live Chrome viewport screenshots (`375px` and `1440px`).
+- None.
 
 ## Not built
 

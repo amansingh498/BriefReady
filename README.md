@@ -2,7 +2,7 @@
 
 **No quote, no Confirmed.**
 
-BriefReady turns vague client project messages into structured briefs for freelancers and small web/design teams before quoting. Every `Confirmed` point is backed by an exact, word-boundary-verified quote from the client's original text or merged follow-up replies.
+BriefReady turns vague client project messages (English, Hindi, and Hinglish) into structured briefs for freelancers and small web/design teams before quoting. Every `Confirmed` point is backed by an exact, word-boundary-verified quote from the client's original text or merged follow-up replies, with automatic contradiction detection for conflicting dates, counts, and page lists.
 
 ## Stack
 

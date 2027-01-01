@@ -27,7 +27,8 @@
   - `try/catch`-wrapped `localStorage` autosave and in-page `"New request"` discard confirmation.
   - Automatic rules-only mode when `GEMINI_API_KEY` is missing, offline, or upstream fails (flags vague words, displays checklist, never auto-Confirms, keeps manual confirm and copy working).
 - **Client reply merge**: Paste follow-up client replies (`Merge reply`), mask emails/phones in new input before sending, reject blank or duplicate replies, merge verified quotes into existing slots (`Missing`/`Unclear` -> `Confirmed`), display message provenance (`Original request`, `Reply 1`, ...), record a `Reply change history` log, and undo any merged reply.
-- **Live Vercel deployment & responsive browser verification**: Deployed at `https://briefready-phi-pearl.vercel.app` and verified in headless Playwright at `1440px` and `375px` with 0 horizontal overflow, 0 overlaps, and passing Golden test, Client reply merge flow, and 30-case synthetic eval.
+- **Contradiction detector**: Detects conflicting dates, numeric counts/budgets, and competing or count-mismatched page lists within a message or across merged replies; marks conflicting items `Unclear`, displays both source quotes side by side with click-to-highlight, adds conflict resolution questions at highest priority, and clears conflicts when one side is removed.
+- **Live Vercel deployment & responsive browser verification**: Deployed at `https://briefready-phi-pearl.vercel.app` and verified in headless Playwright at `1440px` and `375px` with 0 horizontal overflow, 0 overlaps, and passing Golden test, Client reply merge, Contradiction detector, and 30-case synthetic eval.
 
 ## Partly built
 
@@ -35,7 +36,6 @@
 
 ## Not built
 
-- **Contradiction detector**: Not built yet (listed in [ROADMAP.md](./ROADMAP.md)).
 - **Hinglish / transliterated mixed-script normalization**: Not built yet (listed in [ROADMAP.md](./ROADMAP.md)).
 - **User accounts / database**: Excluded by specification (`localStorage` only).
 - **Live user feedback collection**: User feedback was not collected.

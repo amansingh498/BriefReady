@@ -227,7 +227,7 @@ export function OriginalRequestPanel({
                 {text.slice(0, startPos)}
                 <mark
                   ref={markRef}
-                  className="rounded bg-blue-100 px-1 py-0.5 text-zinc-950 ring-2 ring-blue-600"
+                  className="box-decoration-clone rounded bg-blue-100 px-1 py-0.5 text-zinc-950 ring-1 ring-blue-600"
                 >
                   {text.slice(startPos, endPos)}
                 </mark>

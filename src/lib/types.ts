@@ -94,6 +94,36 @@ export const SLOT_META: Record<SlotId, SlotMeta> = {
   },
 };
 
+export interface ClientMessage {
+  id: string;
+  label: string;
+  rawText: string;
+  maskedText: string;
+  createdAt: string;
+}
+
+export interface MergeChangeEntry {
+  id: string;
+  messageId: string;
+  messageLabel: string;
+  slot: SlotId;
+  action: "confirmed" | "added" | "flagged_unclear";
+  previousStatus: ItemStatus | null;
+  newStatus: ItemStatus;
+  previousText: string | null;
+  newText: string;
+  quote: string | null;
+  timestamp: string;
+}
+
+export interface ReplyUndoSnapshot {
+  messageId: string;
+  messageLabel: string;
+  previousItems: BriefItem[];
+  previousMessages: ClientMessage[];
+  previousHistory: MergeChangeEntry[];
+}
+
 export interface BriefItem {
   id: string;
   slot: SlotId;
@@ -104,6 +134,8 @@ export interface BriefItem {
   end: number | null;
   source: ItemSource;
   note?: string;
+  messageId?: string;
+  messageLabel?: string;
 }
 
 export interface RankedQuestion {
@@ -134,5 +166,8 @@ export interface AnalysisSession {
   mode: AnalysisMode;
   modeNotice?: string;
   items: BriefItem[];
+  messages?: ClientMessage[];
+  changeHistory?: MergeChangeEntry[];
+  replyUndoStack?: ReplyUndoSnapshot[];
   updatedAt: string;
 }

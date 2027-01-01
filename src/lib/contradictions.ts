@@ -4,7 +4,7 @@ export interface ContradictionConflict {
   id: string;
   kind: "date" | "count" | "page_list";
   slot: SlotId;
-  itemIds: [string, string];
+  itemIds: string[];
   quotes: [string, string];
   messageLabels: [string, string];
   summary: string;
@@ -319,9 +319,11 @@ export function detectContradictions(
     slot: SlotId,
     a: BriefItem,
     b: BriefItem,
-    summary: string
+    summary: string,
+    overrideRightQuote?: string,
+    extraIds: string[] = []
   ) {
-    const pairKey = [kind, a.id, b.id].sort().join("|");
+    const pairKey = [kind, a.id, b.id, ...extraIds].sort().join("|");
     if (seenPairs.has(pairKey)) return;
     seenPairs.add(pairKey);
 
@@ -329,8 +331,8 @@ export function detectContradictions(
       id: `conflict-${conflicts.length + 1}-${a.id}-${b.id}`,
       kind,
       slot,
-      itemIds: [a.id, b.id],
-      quotes: [a.quote ?? a.text, b.quote ?? b.text],
+      itemIds: Array.from(new Set([a.id, b.id, ...extraIds])),
+      quotes: [a.quote ?? a.text, overrideRightQuote ?? b.quote ?? b.text],
       messageLabels: [getMsgLabel(a), getMsgLabel(b)],
       summary,
     });
@@ -426,21 +428,42 @@ export function detectContradictions(
     );
     if (counts.length === 0) continue;
 
+    const statedCount = counts[0].value;
+    let matchedSingleList = false;
+
     for (const listItem of pageOnly) {
       if (listItem.id === countItem.id) continue;
       const listNames = extractPageNames(listItem.quote ?? listItem.text);
-      const statedCount = counts[0].value;
-      const effectiveCount = Math.max(listNames.length, allPageNamesSet.size);
-      if (
-        (listNames.length >= 2 || effectiveCount > statedCount) &&
-        effectiveCount > statedCount
-      ) {
+      if (listNames.length >= 2 && listNames.length > statedCount) {
+        matchedSingleList = true;
         addConflict(
           "page_list",
           "pages",
           countItem,
           listItem,
           `Conflicting page count and list: "${countItem.quote}" vs "${listItem.quote}"`
+        );
+      }
+    }
+
+    if (!matchedSingleList && allPageNamesSet.size > statedCount) {
+      const otherPages = pageOnly.filter(
+        (item) =>
+          item.id !== countItem.id &&
+          extractPageNames(item.quote ?? item.text).length > 0
+      );
+      if (otherPages.length > 0) {
+        const combinedQuote = otherPages
+          .map((item) => item.quote ?? item.text)
+          .join(", ");
+        addConflict(
+          "page_list",
+          "pages",
+          countItem,
+          otherPages[0],
+          `Conflicting page count and list: "${countItem.quote}" vs "${combinedQuote}"`,
+          combinedQuote,
+          otherPages.map((item) => item.id)
         );
       }
     }

@@ -94,6 +94,20 @@ describe("contradiction detector", () => {
     const pagesItem = items.find((i) => i.slot === "pages");
     expect(goalItem?.status).toBe("unclear");
     expect(pagesItem?.status).toBe("unclear");
+
+    const splitText =
+      "Build a 3-page site. Pages: Home, About, Menu, Catering, Contact.";
+    const splitItems = buildItemsFromAI(splitText, [
+      { slot: "goal", quote: "3-page site" },
+      { slot: "pages", quote: "Home" },
+      { slot: "pages", quote: "About" },
+      { slot: "pages", quote: "Menu" },
+      { slot: "pages", quote: "Catering" },
+      { slot: "pages", quote: "Contact" },
+    ]);
+    const splitCheck = applyContradictionChecks(splitItems);
+    expect(splitCheck.contradictions).toHaveLength(1);
+    expect(splitCheck.contradictions[0].quotes[1]).toContain("Home, About");
   });
 
   it("flags competing multi-page lists while NOT flagging additive single pages", () => {

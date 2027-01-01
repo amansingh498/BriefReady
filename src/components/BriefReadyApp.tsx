@@ -74,6 +74,7 @@ export function BriefReadyApp() {
   const [replyText, setReplyText] = useState("");
   const [replyError, setReplyError] = useState<string | null>(null);
   const [isMergingReply, setIsMergingReply] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
@@ -1076,23 +1077,39 @@ export function BriefReadyApp() {
               </div>
 
               {changeHistory.length > 0 ? (
-                <ul className="mt-3 space-y-1.5 text-sm text-zinc-800">
-                  {changeHistory.map((chg) => (
-                    <li
-                      key={chg.id}
-                      className="rounded-lg border border-zinc-200 bg-[#fafaf9] px-3 py-2"
+                <div className="mt-3 space-y-2">
+                  <ul className="space-y-1.5 text-sm text-zinc-800">
+                    {(showAllHistory
+                      ? changeHistory
+                      : changeHistory.slice(0, 4)
+                    ).map((chg) => (
+                      <li
+                        key={chg.id}
+                        className="rounded-lg border border-zinc-200 bg-[#fafaf9] px-3 py-2"
+                      >
+                        <span className="font-semibold text-zinc-900">
+                          {SLOT_META[chg.slot].label}
+                        </span>{" "}
+                        ({chg.messageLabel}):{" "}
+                        <span>
+                          {chg.previousStatus ?? "new"} &rarr; {chg.newStatus}
+                        </span>{" "}
+                        &mdash; &ldquo;{chg.newText}&rdquo;
+                      </li>
+                    ))}
+                  </ul>
+                  {changeHistory.length > 4 ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHistory((prev) => !prev)}
+                      className="text-sm font-medium text-blue-800 hover:underline"
                     >
-                      <span className="font-semibold text-zinc-900">
-                        {SLOT_META[chg.slot].label}
-                      </span>{" "}
-                      ({chg.messageLabel}):{" "}
-                      <span>
-                        {chg.previousStatus ?? "new"} &rarr; {chg.newStatus}
-                      </span>{" "}
-                      &mdash; &ldquo;{chg.newText}&rdquo;
-                    </li>
-                  ))}
-                </ul>
+                      {showAllHistory
+                        ? "Show fewer changes"
+                        : `Show all ${changeHistory.length} changes`}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </section>
           ) : null}

@@ -98,6 +98,54 @@ describe("status rules engine", () => {
     );
     expect(constraintMissing.length).toBe(0);
   });
+
+  it("satisfies responsibilities from content ownership statements generally and keeps missing when no owner stated", () => {
+    const withOwner = buildItemsFromAI(
+      "Need a studio website. I will provide the branding assets.",
+      [
+        { slot: "goal", quote: "studio website" },
+        { slot: "content", quote: "I will provide the branding assets" },
+      ]
+    );
+    expect(
+      withOwner.some(
+        (i) => i.slot === "responsibilities" && i.status === "missing"
+      )
+    ).toBe(false);
+
+    const withoutOwner = buildItemsFromAI(
+      "Need a studio website with a photo gallery.",
+      [
+        { slot: "goal", quote: "studio website" },
+        { slot: "content", quote: "photo gallery" },
+      ]
+    );
+    expect(
+      withoutOwner.some(
+        (i) => i.slot === "responsibilities" && i.status === "missing"
+      )
+    ).toBe(true);
+
+    const respFirst = buildItemsFromAI(
+      "Need a bakery website. We'll send the photos.",
+      [
+        { slot: "goal", quote: "bakery website" },
+        { slot: "responsibilities", quote: "We'll send the photos" },
+      ]
+    );
+    expect(
+      respFirst.some((i) => i.slot === "content" && i.status === "missing")
+    ).toBe(false);
+    const respQuestions = generateRankedQuestions(
+      respFirst,
+      "Need a bakery website. We'll send the photos."
+    );
+    expect(
+      respQuestions
+        .slice(0, 5)
+        .some((q) => q.question.toLowerCase().includes("who writes the text"))
+    ).toBe(true);
+  });
 });
 
 describe("golden test brief and question ranking", () => {
@@ -109,6 +157,9 @@ describe("golden test brief and question ranking", () => {
     const unclearTexts = items
       .filter((i) => i.status === "unclear")
       .map((i) => i.text);
+    const missingSlots = items
+      .filter((i) => i.status === "missing")
+      .map((i) => i.slot);
 
     expect(confirmedTexts).toEqual([
       "website for our bakery",
@@ -117,6 +168,7 @@ describe("golden test brief and question ranking", () => {
       "We'll send the photos",
     ]);
     expect(unclearTexts).toEqual(["modern", "ASAP"]);
+    expect(missingSlots).toEqual(["budget", "definition_of_done"]);
 
     const brief = generateBriefSections(items);
     const budgetLine = brief
@@ -134,6 +186,9 @@ describe("golden test brief and question ranking", () => {
       "responsibilities",
       "definition_of_done",
     ]);
+    expect(
+      questions[3].question.toLowerCase()
+    ).toContain("who writes the text");
     expect(questions[5].slot).toBe("design");
     expect(questions[5].question.toLowerCase()).toContain("modern");
   });

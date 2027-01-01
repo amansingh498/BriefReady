@@ -1,4 +1,5 @@
 import { BriefItem, BriefSection, SlotId } from "./types";
+import { responsibilityItemCoversContent } from "./rules";
 
 function formatSlotValue(
   items: BriefItem[],
@@ -12,6 +13,21 @@ function formatSlotValue(
       value: confirmed.map((item) => item.text).join("; "),
       confirmed: true,
     };
+  }
+
+  if (slot === "content") {
+    const sharedContent = items.filter(
+      (item) =>
+        item.slot === "responsibilities" &&
+        item.status === "confirmed" &&
+        responsibilityItemCoversContent(item.text)
+    );
+    if (sharedContent.length > 0) {
+      return {
+        value: sharedContent.map((item) => item.text).join("; "),
+        confirmed: true,
+      };
+    }
   }
 
   return {

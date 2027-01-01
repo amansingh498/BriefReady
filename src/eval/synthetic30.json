@@ -14,7 +14,7 @@
         { "slot": "design", "quote": "modern" },
         { "slot": "deadline", "quote": "ASAP" }
       ],
-      "missingSlots": ["budget", "responsibilities", "definition_of_done"]
+      "missingSlots": ["budget", "definition_of_done"]
     }
   },
   {
@@ -275,7 +275,7 @@
         { "slot": "content", "quote": "Copy will be written by our marketing lead" }
       ],
       "unclear": [],
-      "missingSlots": ["features", "deadline", "budget", "responsibilities", "definition_of_done"]
+      "missingSlots": ["features", "deadline", "budget", "definition_of_done"]
     }
   },
   {
@@ -451,7 +451,7 @@
         { "slot": "definition_of_done", "quote": "mobile menu PDF and reservation widget pass our test" }
       ],
       "unclear": [],
-      "missingSlots": ["features", "design", "deadline", "budget", "responsibilities"]
+      "missingSlots": ["features", "design", "deadline", "budget"]
     }
   }
 ]

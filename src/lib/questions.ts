@@ -1,6 +1,7 @@
 import { BriefItem, RankedQuestion, SLOT_META, SlotId } from "./types";
 
-const PHOTOS_REGEX = /\b(photo|photos|image|images|picture|pictures|logo|video|videos|media)\b/i;
+const PHOTOS_REGEX =
+  /\b(photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|video|videos|media)\b/i;
 const COPY_REGEX = /\b(text|copy|copywriting|written|writing|wording|articles?|blog\s+posts?)\b/i;
 const SINGLE_PAGE_EXPLICIT_REGEX = /\b(only|just\s+one|single[\s-]page|one[\s-]page)\b/i;
 
@@ -125,17 +126,18 @@ export function generateRankedQuestions(
   // 5. Content & Responsibilities (e.g. photos provided, but who writes text?)
   const contentItems = bySlot("content").filter((i) => i.status !== "missing");
   const respItems = bySlot("responsibilities").filter((i) => i.status !== "missing");
-  const confirmedContentText = contentItems
-    .filter((i) => i.status === "confirmed")
+  const confirmedContentOrRespText = [
+    ...contentItems.filter((i) => i.status === "confirmed"),
+    ...respItems.filter((i) => i.status === "confirmed"),
+  ]
     .map((i) => i.text)
     .join(" ");
   const hasConfirmedResp = respItems.some((i) => i.status === "confirmed");
 
   if (
-    confirmedContentText &&
-    PHOTOS_REGEX.test(confirmedContentText) &&
-    !COPY_REGEX.test(confirmedContentText) &&
-    !hasConfirmedResp
+    confirmedContentOrRespText &&
+    PHOTOS_REGEX.test(confirmedContentOrRespText) &&
+    !COPY_REGEX.test(confirmedContentOrRespText)
   ) {
     questions.push(
       makeQuestion(
@@ -147,7 +149,10 @@ export function generateRankedQuestions(
         2
       )
     );
-  } else if (contentItems.every((i) => i.status !== "confirmed")) {
+  } else if (
+    contentItems.every((i) => i.status !== "confirmed") &&
+    !confirmedContentOrRespText
+  ) {
     questions.push(
       makeQuestion(
         "content",

@@ -189,16 +189,87 @@ export function scanVagueWordItems(
   return added;
 }
 
+const CONTENT_OWNERSHIP_REGEX =
+  /\b(?:we|i|they|you)(?:['’]ll|['’]re|['’]ve)?\b[\s\p{L}'’-]{0,25}\b(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:our|my|client|the)\s+(?:team|staff|lead|manager|owner|writer|designer)\b[\s\p{L}'’-]{0,20}\b(?:will\s+)?(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:written|provided|supplied|handled|sent|uploaded|prepared)\s+by\b/iu;
+
+const RESPONSIBILITY_CONTENT_REGEX =
+  /\b(?:photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|text|copy|content|assets|video|videos|wording)\b/i;
+
+export function contentItemCoversResponsibility(text: string): boolean {
+  return CONTENT_OWNERSHIP_REGEX.test(text);
+}
+
+export function responsibilityItemCoversContent(text: string): boolean {
+  return RESPONSIBILITY_CONTENT_REGEX.test(text);
+}
+
 /**
  * Ensures every core slot has at least one item by creating Missing items for empty core slots.
  * Optional slots like `constraints` are never marked Missing.
+ * Also handles cross-slot satisfaction when a confirmed content item specifies ownership
+ * (e.g. "We'll send the photos") or a confirmed responsibility item specifies content assets.
  */
 export function ensureCoreSlotsChecklist(items: BriefItem[]): BriefItem[] {
-  const presentSlots = new Set(items.map((item) => item.slot));
-  const missingItems: BriefItem[] = [];
+  const nonMissing = items.filter((item) => item.status !== "missing");
+  const hasDirectContent = nonMissing.some((item) => item.slot === "content");
+  const hasDirectResp = nonMissing.some(
+    (item) => item.slot === "responsibilities"
+  );
 
+  const coveredRespByContent = nonMissing.some(
+    (item) =>
+      item.slot === "content" &&
+      item.status === "confirmed" &&
+      contentItemCoversResponsibility(item.text)
+  );
+  const coveredContentByResp = nonMissing.some(
+    (item) =>
+      item.slot === "responsibilities" &&
+      item.status === "confirmed" &&
+      responsibilityItemCoversContent(item.text)
+  );
+
+  const isSlotCovered = (slot: SlotId): boolean => {
+    if (nonMissing.some((item) => item.slot === slot)) return true;
+    if (slot === "responsibilities" && coveredRespByContent) return true;
+    if (slot === "content" && coveredContentByResp) return true;
+    return false;
+  };
+
+  // Preserve explicitly kept Missing placeholders only if their slot is still uncovered
+  const keptItems = items
+    .filter((item) => item.status !== "missing" || !isSlotCovered(item.slot))
+    .map((item) => {
+      if (
+        item.slot === "content" &&
+        item.status === "confirmed" &&
+        !hasDirectResp &&
+        contentItemCoversResponsibility(item.text) &&
+        !item.note
+      ) {
+        return { ...item, note: "Also covers Responsibilities" };
+      }
+      if (
+        item.slot === "responsibilities" &&
+        item.status === "confirmed" &&
+        !hasDirectContent &&
+        responsibilityItemCoversContent(item.text) &&
+        !item.note
+      ) {
+        return { ...item, note: "Also covers Content & assets" };
+      }
+      return item;
+    });
+
+  const presentOrCovered = new Set<SlotId>(
+    keptItems.map((item) => item.slot)
+  );
+  if (coveredRespByContent) presentOrCovered.add("responsibilities");
+  if (coveredContentByResp) presentOrCovered.add("content");
+
+  const missingItems: BriefItem[] = [];
   CORE_SLOTS.forEach((slot, idx) => {
-    if (!presentSlots.has(slot)) {
+    if (!presentOrCovered.has(slot)) {
       missingItems.push({
         id: `missing-${slot}-${idx}`,
         slot,
@@ -217,7 +288,7 @@ export function ensureCoreSlotsChecklist(items: BriefItem[]): BriefItem[] {
     ["constraints", CORE_SLOTS.length],
   ]);
 
-  return [...items, ...missingItems].sort((a, b) => {
+  return [...keptItems, ...missingItems].sort((a, b) => {
     const orderDiff = (slotOrder.get(a.slot) ?? 99) - (slotOrder.get(b.slot) ?? 99);
     if (orderDiff !== 0) return orderDiff;
     return (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER);
@@ -234,12 +305,19 @@ export function buildItemsFromAI(
 ): BriefItem[] {
   const verified: BriefItem[] = [];
   const seenKeys = new Set<string>();
+  const seenContentRespSpans = new Set<string>();
 
   rawItems.forEach((raw, idx) => {
     const match = verifyQuote(sourceText, raw.quote);
     if (!match) return;
 
-    const dedupeKey = `${raw.slot}:${match.start}:${match.end}`;
+    const spanKey = `${match.start}:${match.end}`;
+    if (raw.slot === "content" || raw.slot === "responsibilities") {
+      if (seenContentRespSpans.has(spanKey)) return;
+      seenContentRespSpans.add(spanKey);
+    }
+
+    const dedupeKey = `${raw.slot}:${spanKey}`;
     if (seenKeys.has(dedupeKey)) return;
     seenKeys.add(dedupeKey);
 

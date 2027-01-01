@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ALL_SLOTS, MAX_INPUT_CHARS, SlotId } from "@/lib/types";
 import { buildItemsFromAI, RawExtractedItem } from "@/lib/rules";
 
+export const maxDuration = 30;
+
 const RequestSchema = z.object({
   text: z
     .string()

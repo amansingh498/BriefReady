@@ -22,9 +22,10 @@
 ## Automated Test Suite (`npm run typecheck && npm test`)
 
 - **TypeScript (`tsc --noEmit`)**: Passed with 0 errors.
-- **Vitest (`vitest run`)**: **3 test files, 22 / 22 tests passed**:
+- **Vitest (`vitest run`)**: **4 test files, 26 / 26 tests passed**:
   - [`src/lib/__tests__/engine.test.ts`](../src/lib/__tests__/engine.test.ts) (9 tests): PII same-length redaction, case/whitespace quote matching, partial-word rejection, Hindi word boundaries, hedge/negation sentence rules, vague-word rules-only fallback, optional `constraints`, general `content` <-> `responsibilities` cross-slot coverage (while preserving `"Who writes the text?"`), Golden test items/brief/top-5+6th questions.
   - [`src/lib/__tests__/reliability.test.ts`](../src/lib/__tests__/reliability.test.ts) (7 tests): Emoji around/inside quotes, Hindi combining vowel boundaries, literal HTML tag handling, empty-requirement messages, unclear constraints reading `"To be confirmed"`, 4,000-char payload stability, corrupted/`QuotaExceeded` `localStorage` handling.
+  - [`src/lib/__tests__/merge.test.ts`](../src/lib/__tests__/merge.test.ts) (4 tests): Reply merge status updates (`Unclear`/`Missing` -> `Confirmed`), message provenance tags, PII redaction in replies, duplicate repeat-paste rejection, rules-only reply fallback, no-requirement replies, and Undo restoration.
   - [`src/app/api/analyze/__tests__/route.test.ts`](../src/app/api/analyze/__tests__/route.test.ts) (6 tests): Blank/oversized/malformed request rejection (`400`), missing `GEMINI_API_KEY` (`503 NO_API_KEY`), malformed-JSON retry recovery, persistent invalid-output `502`, `<client_request>` injection escaping, IP rate limiting (`429`).
 
 ## Live Production 30-Case Synthetic Evaluation
@@ -40,10 +41,11 @@ Run after final code commit (`45a5674`) against `https://briefready-phi-pearl.ve
 
 ## Live Browser Verification (`1440px` & `375px` Headless Playwright)
 
-Run against `https://briefready-phi-pearl.vercel.app` in headless Chromium (`Playwright`) after `45a5674`:
+Run against `https://briefready-phi-pearl.vercel.app` in headless Chromium (`Playwright`) after `d8e1235`:
 
-- **Interactive checks (12 / 12 passed)**: Blank submit disabled, AI/privacy notice present, live Golden test returned 4 Confirmed (`website for our bakery`, `menu page`, `contact form`, `We'll send the photos` noting `"Also covers Responsibilities"`) + 2 Unclear (`modern`, `ASAP`) + 2 Missing (`Budget`, `Definition of done` — `Responsibilities` not Missing), quote highlight `<mark>` visible on focus, Top 5 questions include `"who writes the text"` and expand to 6th question about `"modern"`, `Copy questions` -> `"Copied"`, guided select-to-confirm prompt + Cancel, manual edit labelled `"Added by you, not from client"`, Delete + Undo restore, reload `localStorage` autosave restore, `"Try the example"` `"Saved example"` badge.
-- **Viewport checks (`1440x900` start/brief/questions & `375x812` collapsed/expanded)**: `scrollWidth === innerWidth` (`docOverflow: false`), `bodyFontSize: 16`, 0 out-of-bounds controls, 0 clipped text controls, 0 button overlaps, 0 console/page errors.
+- **Core & Golden checks (12 / 12 passed)**: Blank submit disabled, AI/privacy notice present, live Golden test returned 4 Confirmed (`website for our bakery`, `menu page`, `contact form`, `We'll send the photos` noting `"Also covers Responsibilities"`) + 2 Unclear (`modern`, `ASAP`) + 2 Missing (`Budget`, `Definition of done` — `Responsibilities` not Missing), quote highlight `<mark>` visible on focus, Top 5 questions include `"who writes the text"` and expand to 6th question about `"modern"`, `Copy questions` -> `"Copied"`, guided select-to-confirm prompt + Cancel, manual edit labelled `"Added by you, not from client"`, Delete + Undo restore, reload `localStorage` autosave restore, `"Try the example"` `"Saved example"` badge.
+- **Client reply merge checks (all passed)**: Duplicate reply rejected with inline error, reply email PII masked before sending, `Reply change history` & `Client quote (Reply 1)` provenance displayed, `Undo Reply 1` restored prior state cleanly.
+- **Viewport checks (`1440x900` & `375x812`)**: `scrollWidth === innerWidth` (`docOverflow: false`), `bodyFontSize: 16`, 0 out-of-bounds controls, 0 clipped text controls, 0 button overlaps, 0 console/page errors.
 
 ## Prior Failure Investigated & Fixed
 

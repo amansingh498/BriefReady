@@ -9,7 +9,7 @@ Summary of key product and engineering changes made during the BriefReady build:
    - Status rules evaluate the full enclosing sentence around each quote for hedging (`maybe`, `might`, `not sure`) and negation (`don't`, `do not`, `no need`, `without`, adding `"Possible exclusion: confirm"`).
 4. **Optional `constraints` & cross-slot `content`/`responsibilities` coverage**: Added `constraints` alongside the 9 core checklist slots so platform limits and exclusions are captured without inflating `Missing` counts. Added general deterministic cross-slot rules so confirmed content-ownership statements (such as `"We'll send the photos"`) satisfy `responsibilities` (and asset-related `responsibilities` items satisfy `content`) without suppressing copywriting follow-up questions when text copy is unstated.
 5. **`GEMINI_MODEL` updated from `gemini-3.8-flash` to `gemini-3.5-flash-lite`**: Initial live Vercel testing with `gemini-3.8-flash` hit the 12s per-attempt timeout (`502`) due to reasoning latency and `503` high-demand spikes. Benchmarking confirmed `gemini-3.5-flash-lite` completes structured extraction in ~1.8s–3.6s with 100% recall across all 30 evaluation cases.
-6. **Unbuilt / cut features**:
-   - **Client reply merge**: Not built (cut to keep the core workflow reliable within the sprint).
-   - **Contradiction detector**: Not built.
-   - **Hinglish handling**: Not built (standard English and Devanagari Hindi are supported; mixed transliterated Hinglish normalization is unbuilt).
+6. **Client reply merge added (`feat/client-reply-merge`)**: Added multi-message reply merge with browser PII masking, duplicate/bad-input validation, message provenance labels (`Original request`, `Reply 1`, ...), a reversible `Reply change history` log, and `Undo` snapshots.
+7. **Remaining unbuilt features**:
+   - **Contradiction detector**: Not built yet.
+   - **Hinglish handling**: Not built yet (standard English and Devanagari Hindi are supported; mixed transliterated Hinglish normalization is unbuilt).

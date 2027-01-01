@@ -2,8 +2,9 @@ import { BriefItem, RankedQuestion, SLOT_META, SlotId } from "./types";
 import { ContradictionConflict } from "./contradictions";
 
 const PHOTOS_REGEX =
-  /\b(photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|video|videos|media)\b/i;
-const COPY_REGEX = /\b(text|copy|copywriting|written|writing|wording|articles?|blog\s+posts?)\b/i;
+  /\b(photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|video|videos|media|tasveer|tasveerein)\b/i;
+const COPY_REGEX =
+  /\b(text|copy|copywriting|written|writing|wording|articles?|blog\s+posts?|likhai|likhna)\b/i;
 const SINGLE_PAGE_EXPLICIT_REGEX = /\b(only|just\s+one|single[\s-]page|one[\s-]page)\b/i;
 
 function makeQuestion(

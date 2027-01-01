@@ -21,10 +21,24 @@ export const VAGUE_WORDS = [
   "soon",
   "nice",
   "professional",
+  "jaldi se",
+  "jaldi",
+  "turant",
+  "fatafat",
+  "accha sa",
+  "achha sa",
+  "acha sa",
+  "badhiya sa",
+  "badiya sa",
+  "sahi sa",
+  "sundar sa",
 ] as const;
 
-const HEDGE_REGEX = /\b(maybe|might|not\s+sure)\b/i;
-const NEGATION_REGEX = /\b(don['’]t|do\s+not|no\s+need|without)\b/i;
+const HEDGE_REGEX =
+  /\b(maybe|might|not\s+sure|shayad|shaayad|lagta\s+hai|ho\s+sakta\s+hai|confirm\s+nahi|pata\s+nahi|fix\s+nahi|decide\s+nahi|decided\s+nahi)\b/i;
+const EXCLUSION_NEGATION_REGEX =
+  /\b(don['’]t|do\s+not|no\s+need|without|nahi\s+chahiye|nhi\s+chahiye|nahin\s+chahiye|zaroorat\s+nahi|zarurat\s+nahi|need\s+nahi|bina|mat\s+(?:rakho|dalna|lagana|karna|chahiye))\b/i;
+const GENERAL_HINGLISH_NEGATION_REGEX = /\b(nahi|nhi|nahin)\b/i;
 
 const VAGUE_WORD_SLOT: Record<(typeof VAGUE_WORDS)[number], SlotId> = {
   modern: "design",
@@ -34,6 +48,17 @@ const VAGUE_WORD_SLOT: Record<(typeof VAGUE_WORDS)[number], SlotId> = {
   asap: "deadline",
   quickly: "deadline",
   soon: "deadline",
+  "jaldi se": "deadline",
+  jaldi: "deadline",
+  turant: "deadline",
+  fatafat: "deadline",
+  "accha sa": "design",
+  "achha sa": "design",
+  "acha sa": "design",
+  "badhiya sa": "design",
+  "badiya sa": "design",
+  "sahi sa": "design",
+  "sundar sa": "design",
 };
 
 function isSentenceBoundary(text: string, index: number): boolean {
@@ -83,7 +108,8 @@ export function extractEnclosingSentence(
 
 export function findVagueWordInText(text: string): string | null {
   for (const word of VAGUE_WORDS) {
-    const regex = new RegExp(`\\b${word}\\b`, "i");
+    const escaped = word.replace(/\s+/g, "\\s+");
+    const regex = new RegExp(`\\b${escaped}\\b`, "i");
     const match = text.match(regex);
     if (match) {
       return match[0];
@@ -99,9 +125,9 @@ export interface EvaluatedStatus {
 
 /**
  * Applies deterministic status rules to a verified quote span:
- * - Sentence containing maybe/might/not sure => Unclear
- * - Sentence containing don't/no need/without => Unclear + "Possible exclusion: confirm"
- * - Quote containing vague words (modern, simple, ASAP, quickly, soon, nice, professional) => Unclear
+ * - Sentence containing maybe/might/not sure or Hinglish hedges (shayad, confirm nahi, etc.) => Unclear
+ * - Sentence containing don't/no need/without or Hinglish negations (nahi, bina, etc.) => Unclear + "Possible exclusion: confirm"
+ * - Quote containing vague words (English or Hinglish like jaldi, accha sa) => Unclear
  */
 export function evaluateQuoteStatus(
   sourceText: string,
@@ -110,11 +136,12 @@ export function evaluateQuoteStatus(
   end: number
 ): EvaluatedStatus {
   const sentence = extractEnclosingSentence(sourceText, start, end);
-  const hasNegation = NEGATION_REGEX.test(sentence);
+  const hasExplicitNegation = EXCLUSION_NEGATION_REGEX.test(sentence);
   const hasHedge = HEDGE_REGEX.test(sentence);
+  const hasBareHinglishNegation = GENERAL_HINGLISH_NEGATION_REGEX.test(sentence);
   const vagueMatch = findVagueWordInText(quote);
 
-  if (hasNegation) {
+  if (hasExplicitNegation) {
     return {
       status: "unclear",
       note: "Possible exclusion: confirm",
@@ -125,6 +152,13 @@ export function evaluateQuoteStatus(
     return {
       status: "unclear",
       note: "Client sounded uncertain — confirm whether this is needed",
+    };
+  }
+
+  if (hasBareHinglishNegation) {
+    return {
+      status: "unclear",
+      note: "Possible exclusion: confirm",
     };
   }
 
@@ -156,7 +190,7 @@ export function scanVagueWordItems(
   for (const word of VAGUE_WORDS) {
     const spans = findAllVerifiedQuotes(sourceText, word);
     for (const span of spans) {
-      const covered = existingItems.some(
+      const covered = [...existingItems, ...added].some(
         (item) =>
           item.start !== null &&
           item.end !== null &&
@@ -191,7 +225,7 @@ export function scanVagueWordItems(
 }
 
 const CONTENT_OWNERSHIP_REGEX =
-  /\b(?:we|i|they|you)(?:['’]ll|['’]re|['’]ve)?\b[\s\p{L}'’-]{0,25}\b(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:our|my|client|the)\s+(?:team|staff|lead|manager|owner|writer|designer)\b[\s\p{L}'’-]{0,20}\b(?:will\s+)?(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:written|provided|supplied|handled|sent|uploaded|prepared)\s+by\b/iu;
+  /\b(?:we|i|they|you)(?:['’]ll|['’]re|['’]ve)?\b[\s\p{L}'’-]{0,25}\b(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:our|my|client|the)\s+(?:team|staff|lead|manager|owner|writer|designer)\b[\s\p{L}'’-]{0,20}\b(?:will\s+)?(?:send|provide|supply|share|upload|write|written|handle|manage|prepare|deliver|give|own|approve|have)\b|\b(?:written|provided|supplied|handled|sent|uploaded|prepared)\s+by\b|\b(?:hum|ham|main|mein|humari\s+team)\b[\s\p{L}'’-]{0,20}\b(?:bhej|de|denge|dunga|bhejenge|upload\s+karenge|likh)\b/iu;
 
 const RESPONSIBILITY_CONTENT_REGEX =
   /\b(?:photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|text|copy|content|assets|video|videos|wording)\b/i;

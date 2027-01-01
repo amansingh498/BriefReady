@@ -1,0 +1,40 @@
+# BriefReady Features
+
+## Built and tested
+
+- **Single-screen 3-step flow (`1 Paste`, `2 Check`, `3 Send`)**: Large client message textarea with a 4,000-character cap, live character counter, disabled submit state when blank or loading, `"Try the example"` button loading a stored `"Saved example"` result, and an AI/privacy notice directly beside the input.
+- **Browser PII masking**: Replaces detected email addresses and phone numbers with exact same-length placeholders before sending text to `/api/analyze`, preserving character indices 1:1.
+- **Server-side Gemini extraction route (`/api/analyze`)**:
+  - Input validation (`1–4,000` chars) and in-memory per-IP sliding-window rate limiting (`20 req / 60s`).
+  - Untrusted client text wrapped in `<client_request>` tags with delimiter escaping and prompt-injection isolation instructions.
+  - Structured JSON output (`{ items: [{ slot, quote }] }`) validated with Zod, 12s timeout, and 1 automatic retry.
+- **Strict verbatim quote verifier**: Matches quotes ignoring case and whitespace length only on Unicode word boundaries (including English, emoji, and Hindi Devanagari), keeping exact `[start, end]` offsets and discarding unverified or hallucinated quotes.
+- **Deterministic status rules**:
+  - Enclosing-sentence check for hedges (`maybe`, `might`, `not sure`) -> `Unclear`.
+  - Enclosing-sentence check for negation (`don't`, `do not`, `no need`, `without`) -> `Unclear` with `"Possible exclusion: confirm"`.
+  - Vague terms (`modern`, `simple`, `ASAP`, `quickly`, `soon`, `nice`, `professional`) -> `Unclear`.
+  - Nine required core categories (`goal`, `pages`, `features`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `definition_of_done`) automatically show `Missing` when empty; `constraints` is optional and never marked `Missing`.
+- **Template-only Brief & ranked Questions**:
+  - Brief covers Deliverables, Features, Constraints & budget, Dates, and Responsibilities using verified quotes only; unconfirmed items read `"To be confirmed"`.
+  - Client questions ranked by combined impact on scope, deadline, and price (top 5 shown by default with expand toggle).
+- **Interactive inspection & editing**:
+  - Sticky original request panel on desktop (collapsible on mobile) with automatic highlight + scroll-into-view when hovering, tapping, or focusing any checklist point.
+  - Status summary count filters (`All`, `Confirmed`, `Unclear`, `Missing`).
+  - Guided select-to-confirm (`"Select the words in the request that prove this"` with Cancel).
+  - Inline edit, delete with `Undo`, and add point (`"Added by you, not from client"` when typed instead of quoted).
+  - `Copy brief` and `Copy questions` buttons with `"Copied"` feedback and inline error handling.
+- **Autosave & rules-only fallback**:
+  - `try/catch`-wrapped `localStorage` autosave and in-page `"New request"` discard confirmation.
+  - Automatic rules-only mode when `GEMINI_API_KEY` is missing, offline, or upstream fails (flags vague words, displays checklist, never auto-Confirms, keeps manual confirm and copy working).
+
+## Partly built
+
+- **Live Vercel production verification with `gemini-3.5-flash-lite` and browser viewport screenshots**: Deployed initially (`https://briefready-phi-pearl.vercel.app`), pending confirmation to update `GEMINI_MODEL` on Vercel from `gemini-3.8-flash` to `gemini-3.5-flash-lite` and run live Chrome viewport screenshots (`375px` and `1440px`).
+
+## Not built
+
+- **Client reply merge**: Intentionally skipped to keep the core workflow reliable within the 5-hour sprint.
+- **Contradiction detector**: Not built (listed in [ROADMAP.md](./ROADMAP.md)).
+- **Hinglish / transliterated mixed-script normalization**: Not built (listed in [ROADMAP.md](./ROADMAP.md)).
+- **User accounts / database**: Excluded by specification (`localStorage` only).
+- **Live user feedback collection**: User feedback was not collected.

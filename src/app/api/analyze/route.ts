@@ -59,6 +59,7 @@ OUTPUT RULES:
 3. Keep style adjectives ("modern", "simple", "nice", "professional") in "design" and urgency/timing words ("ASAP", "soon", "quickly") in "deadline", and do NOT include those leading adjectives inside "goal" (for example, in "a modern website for our clinic", quote "website for our clinic" for "goal" and "modern" for "design").
 4. Also quote items that appear in uncertain or negated statements (for example "blog" in "don't need a blog") so downstream checks can flag them.
 5. If no requirements are present in the text, return { "items": [] }.
+6. If the message states multiple or conflicting dates, counts, or page lists (for example "launch March 10" and "go live April 5", or "3-page site" and "Pages: Home, About, Menu, Contact"), extract EVERY stated quote separately so downstream checks can flag the conflict.
 
 ALLOWED SLOTS:
 - goal: core deliverable / what is being built and who it is for

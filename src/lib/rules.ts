@@ -6,6 +6,7 @@ import {
   SlotId,
 } from "./types";
 import { findAllVerifiedQuotes, verifyQuote } from "./verifier";
+import { applyContradictionChecks } from "./contradictions";
 
 export interface RawExtractedItem {
   slot: SlotId;
@@ -288,9 +289,17 @@ export function ensureCoreSlotsChecklist(items: BriefItem[]): BriefItem[] {
     ["constraints", CORE_SLOTS.length],
   ]);
 
+  const getMsgOrder = (messageId?: string): number => {
+    if (!messageId) return 1;
+    const match = messageId.match(/^msg-(\d+)/);
+    return match ? Number(match[1]) : 1;
+  };
+
   return [...keptItems, ...missingItems].sort((a, b) => {
     const orderDiff = (slotOrder.get(a.slot) ?? 99) - (slotOrder.get(b.slot) ?? 99);
     if (orderDiff !== 0) return orderDiff;
+    const msgDiff = getMsgOrder(a.messageId) - getMsgOrder(b.messageId);
+    if (msgDiff !== 0) return msgDiff;
     return (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER);
   });
 }
@@ -342,7 +351,8 @@ export function buildItemsFromAI(
   });
 
   const extraVague = scanVagueWordItems(sourceText, verified);
-  return ensureCoreSlotsChecklist([...verified, ...extraVague]);
+  const checklist = ensureCoreSlotsChecklist([...verified, ...extraVague]);
+  return applyContradictionChecks(checklist).items;
 }
 
 /**

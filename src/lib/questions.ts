@@ -1,4 +1,5 @@
 import { BriefItem, RankedQuestion, SLOT_META, SlotId } from "./types";
+import { ContradictionConflict } from "./contradictions";
 
 const PHOTOS_REGEX =
   /\b(photo|photos|image|images|headshot|headshots|picture|pictures|logo|logos|video|videos|media)\b/i;
@@ -31,10 +32,25 @@ function makeQuestion(
  */
 export function generateRankedQuestions(
   items: BriefItem[],
-  sourceText: string
+  sourceText: string,
+  contradictions: ContradictionConflict[] = []
 ): RankedQuestion[] {
   const questions: RankedQuestion[] = [];
   const bySlot = (slot: SlotId) => items.filter((item) => item.slot === slot);
+
+  // 0. Resolve contradictions first (highest combined impact)
+  contradictions.forEach((conflict) => {
+    questions.push(
+      makeQuestion(
+        conflict.slot,
+        `You mentioned both "${conflict.quotes[0]}" and "${conflict.quotes[1]}" — which should we follow?`,
+        "Resolves conflicting scope or timeline details",
+        3,
+        3,
+        3
+      )
+    );
+  });
 
   // 1. Possible exclusions (negated statements) need confirmation early
   items.forEach((item) => {
